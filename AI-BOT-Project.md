@@ -1,0 +1,1 @@
+I wanted to bulid a AI BOT for Recruitment purpose. I need something to screen candidate at the initial level. It has screen candidate based on the Job description. I need how much percentage resume suits the requiremnt. Also what are project candidate has used the required skills. 

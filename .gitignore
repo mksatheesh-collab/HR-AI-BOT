@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/*.db
+streamlit_out.log
+streamlit_err.log
+streamlit.pid
+
+
+1
+

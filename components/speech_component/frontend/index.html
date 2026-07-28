@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 12px; }
+  #question { font-size: 16px; margin-bottom: 12px; font-weight: 600; }
+  #status { color: #666; font-size: 13px; margin-bottom: 8px; min-height: 18px; }
+  #transcript {
+    font-size: 14px; color: #222; margin-bottom: 8px; min-height: 40px;
+    border: 1px solid #ddd; border-radius: 6px; padding: 8px; background: #fafafa;
+  }
+  button {
+    padding: 8px 16px; font-size: 14px; border-radius: 6px; border: 1px solid #ccc;
+    cursor: pointer; margin-right: 8px;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+  <div id="question"></div>
+  <div id="status">Ready.</div>
+  <div id="transcript"></div>
+  <button id="recordBtn">Start answer</button>
+  <button id="stopBtn" disabled>Stop and submit</button>
+
+<script>
+let currentArgs = {};
+let recognition = null;
+let finalTranscript = "";
+let recognizing = false;
+
+function sendMessageToStreamlit(type, data) {
+  const outboundData = Object.assign({ isStreamlitMessage: true, type: type }, data);
+  window.parent.postMessage(outboundData, "*");
+}
+
+function initStreamlit() {
+  sendMessageToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+  setFrameHeight();
+}
+
+function setFrameHeight() {
+  sendMessageToStreamlit("streamlit:setFrameHeight", { height: document.body.scrollHeight + 20 });
+}
+
+function setComponentValue(value) {
+  sendMessageToStreamlit("streamlit:setComponentValue", { value: value, dataType: "json" });
+}
+
+window.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "streamlit:render") return;
+  const args = event.data.args || {};
+  if (args.question !== currentArgs.question) {
+    currentArgs = args;
+    document.getElementById("question").textContent = args.question || "";
+    document.getElementById("transcript").textContent = "";
+    finalTranscript = "";
+    speakQuestion(args.question || "");
+  }
+  setFrameHeight();
+});
+
+function speakQuestion(text) {
+  if (!("speechSynthesis" in window) || !text) return;
+  const utter = new SpeechSynthesisUtterance(text);
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utter);
+}
+
+function setStatus(text) {
+  document.getElementById("status").textContent = text;
+  setFrameHeight();
+}
+
+const SpeechRecognitionImpl = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+document.getElementById("recordBtn").addEventListener("click", () => {
+  if (!SpeechRecognitionImpl) {
+    setStatus("Speech recognition is not supported in this browser. Use Chrome or Edge.");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  finalTranscript = "";
+  document.getElementById("transcript").textContent = "";
+  recognition = new SpeechRecognitionImpl();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = "en-US";
+
+  recognition.onresult = (event) => {
+    let interim = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const piece = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        finalTranscript += piece + " ";
+      } else {
+        interim += piece;
+      }
+    }
+    document.getElementById("transcript").textContent = finalTranscript + interim;
+    setFrameHeight();
+  };
+
+  recognition.onerror = (event) => {
+    setStatus("Recognition error: " + event.error);
+  };
+
+  recognition.onend = () => {
+    recognizing = false;
+    document.getElementById("recordBtn").disabled = false;
+    document.getElementById("stopBtn").disabled = true;
+    if (finalTranscript.trim()) {
+      setStatus("Answer submitted.");
+      setComponentValue(finalTranscript.trim());
+    } else {
+      setStatus("No speech detected. Click Start answer to try again.");
+    }
+  };
+
+  recognition.start();
+  recognizing = true;
+  setStatus("Listening...");
+  document.getElementById("recordBtn").disabled = true;
+  document.getElementById("stopBtn").disabled = false;
+});
+
+document.getElementById("stopBtn").addEventListener("click", () => {
+  if (recognition && recognizing) {
+    recognition.stop();
+  }
+});
+
+initStreamlit();
+</script>
+</body>
+</html>
